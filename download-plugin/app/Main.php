@@ -22,6 +22,7 @@ class Main
         add_action('admin_enqueue_scripts', array($this, 'dpwap_load_common_admin_scripts'));
         add_action('admin_notices', array($this, 'dpwap_render_pro_promo_notice'));
         add_action('admin_notices', array($this, 'dpwap_render_review_notice'));
+        add_action('admin_notices', array($this, 'dpwap_render_eventprime_promo_notice'));
         add_action('admin_footer', array($this, 'dpwap_render_pro_welcome_modal'));
 
         $plugins = new pluginBase();
@@ -362,13 +363,167 @@ class Main
         return in_array($screen->base, array('plugins', 'plugins-network', 'plugin-install'), true);
     }
 
+    protected function dpwap_get_eventprime_promo_data()
+    {
+        $rival_plugins = array(
+            'tec' => array(
+                'label'     => 'The Events Calendar',
+                'plugins'   => array('the-events-calendar/the-events-calendar.php'),
+                'classes'   => array('Tribe__Events__Main'),
+                'constants' => array(),
+            ),
+            'wp_event_manager' => array(
+                'label'     => 'WP Event Manager',
+                'plugins'   => array('wp-event-manager/wp-event-manager.php'),
+                'classes'   => array('WP_Event_Manager'),
+                'constants' => array(),
+            ),
+            'modern_events_calendar' => array(
+                'label'     => 'Modern Events Calendar',
+                'plugins'   => array(
+                    'modern-events-calendar-lite/modern-events-calendar-lite.php',
+                    'modern-events-calendar/mec-init.php',
+                ),
+                'classes'   => array('MEC'),
+                'constants' => array('MEC_VERSION'),
+            ),
+            'eventin' => array(
+                'label'     => 'Eventin',
+                'plugins'   => array('wp-event-solution/eventin.php'),
+                'classes'   => array('Wpeventin'),
+                'constants' => array('EVENTIN_VERSION'),
+            ),
+            'amelia' => array(
+                'label'     => 'Amelia',
+                'plugins'   => array('ameliabooking/ameliabooking.php'),
+                'classes'   => array('AmeliaBooking\\Plugin'),
+                'constants' => array('AMELIA_VERSION'),
+            ),
+            'events_manager' => array(
+                'label'     => 'Events Manager',
+                'plugins'   => array('events-manager/events-manager.php'),
+                'classes'   => array('EM_Object'),
+                'constants' => array('EM_VERSION'),
+            ),
+        );
+
+        foreach ($rival_plugins as $plugin_key => $plugin_data) {
+            if ($this->dpwap_is_eventprime_rival_active($plugin_data)) {
+                return array(
+                    'key'   => $plugin_key,
+                    'label' => $plugin_data['label'],
+                    'url'   => $this->dpwap_get_eventprime_promo_url($plugin_key),
+                );
+            }
+        }
+
+        return false;
+    }
+
+    protected function dpwap_get_eventprime_promo_url($plugin_key)
+    {
+        $homepage_url = 'https://theeventprime.com?utm_source=download_plugin&utm_medium=admin_notice&utm_campaign=eventprime_promo';
+        $tec_url      = 'https://theeventprime.com/the-events-calendar-alternative?utm_source=download_plugin&utm_medium=admin_notice&utm_campaign=eventprime_tec_promo';
+
+        if ('tec' === $plugin_key) {
+            return apply_filters('dpwap_eventprime_tec_promo_url', $tec_url, $plugin_key);
+        }
+
+        return apply_filters('dpwap_eventprime_promo_url', $homepage_url, $plugin_key);
+    }
+
+    protected function dpwap_is_eventprime_rival_active($plugin_data)
+    {
+        if (!function_exists('is_plugin_active')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+
+        if (!empty($plugin_data['plugins'])) {
+            foreach ($plugin_data['plugins'] as $plugin_file) {
+                if (is_plugin_active($plugin_file)) {
+                    return true;
+                }
+            }
+        }
+
+        if (!empty($plugin_data['classes'])) {
+            foreach ($plugin_data['classes'] as $class_name) {
+                if (class_exists($class_name)) {
+                    return true;
+                }
+            }
+        }
+
+        if (!empty($plugin_data['constants'])) {
+            foreach ($plugin_data['constants'] as $constant_name) {
+                if (defined($constant_name)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    protected function dpwap_is_eventprime_notice_screen()
+    {
+        global $pagenow;
+
+        return 'plugins.php' === $pagenow;
+    }
+
+    protected function dpwap_should_suppress_eventprime_notice_for_profilegrid()
+    {
+        if (!function_exists('is_plugin_active')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+
+        return is_plugin_active('profilegrid-user-profiles-groups-and-communities/profile-magic.php');
+    }
+
+    protected function dpwap_should_show_eventprime_notice()
+    {
+        if (!current_user_can('manage_options') || !$this->dpwap_is_eventprime_notice_screen()) {
+            return false;
+        }
+
+        if ($this->dpwap_should_suppress_eventprime_notice_for_profilegrid()) {
+            return false;
+        }
+
+        if ((int) get_option('dpwap_eventprime_notice_dismissed_at', 0) > 0) {
+            return false;
+        }
+
+        return (bool) $this->dpwap_get_eventprime_promo_data();
+    }
+
+    public function dpwap_render_eventprime_promo_notice()
+    {
+        if (!$this->dpwap_should_show_eventprime_notice()) {
+            return;
+        }
+
+        $promo_data = $this->dpwap_get_eventprime_promo_data();
+        ?>
+        <div class="notice notice-info is-dismissible dpwap-dismissible" data-notice="eventprime-notice">
+            <p>
+                <?php $is_tec = 'tec' === $promo_data['key']; ?>
+                <strong><?php echo esc_html($is_tec ? __('Using The Events Calendar?', 'download-plugin') : __('Need an event plugin alternative?', 'download-plugin')); ?></strong>
+                <?php echo ' ' . esc_html($is_tec ? __('See how EventPrime handles events, registration, and paid event workflows inside WordPress.', 'download-plugin') : __('Explore EventPrime for WordPress-native event management and paid event workflows.', 'download-plugin')); ?>
+                <a href="<?php echo esc_url($promo_data['url']); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html($is_tec ? __('Discover Why Users Switch to EventPrime', 'download-plugin') : __('Explore EventPrime', 'download-plugin')); ?></a>
+            </p>
+        </div>
+        <?php
+    }
+
     public function dpwap_render_pro_promo_notice()
     {
         if (!$this->dpwap_should_show_pro_notice()) {
             return;
         }
 
-        $pro_url                    = dpwap_add_utm_params( add_query_arg( 'discount', 'DOWNLOAD20', 'https://theeventprime.com/checkout/?download_id=43730&edd_action=add_to_cart&edd_options[price_id][]=1' ), 'admin_notice', 'pro_upgrade', 'upgrade_to_pro' );
+        $pro_url                    = dpwap_add_utm_params( add_query_arg( 'discount', 'DOWNLOAD50', 'https://theeventprime.com/checkout/?download_id=43730&edd_action=add_to_cart&edd_options[price_id][]=1' ), 'admin_notice', 'pro_upgrade', 'upgrade_to_pro' );
         $is_legacy_notice_audience  = $this->dpwap_is_legacy_pro_notice_audience();
         $notice_audience            = $is_legacy_notice_audience ? 'legacy' : 'recent';
         $discount_text              = $is_legacy_notice_audience ? __('Limited-time Pro offer. Expires in 48 Hrs.', 'download-plugin') : __('New-user offer. Expires in 48 Hrs.', 'download-plugin');
@@ -683,6 +838,9 @@ class Main
                 break;
             case 'review-notice':
                 update_option('dpwap_review_notice_dismissed_at', time());
+                break;
+            case 'eventprime-notice':
+                update_option('dpwap_eventprime_notice_dismissed_at', time());
                 break;
         }
 
