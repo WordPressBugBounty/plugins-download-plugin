@@ -50,10 +50,10 @@ class Base {
 		    foreach ( $files as $name => $file ) {
 		        if ( !$file->isDir() ) {
 		        	$file_path	   = $file->getRealPath();
-                    $relative_path = substr( $file_path, strlen( $root_path ) + 1 );
-                    $zip->addFile( $file_path, $theme_slug . '/' . $relative_path );
-		        }
-		    }		
+                    $relative_path = $this->dtwap_normalize_zip_path( substr( $file_path, strlen( $root_path ) + 1 ) );
+                    $zip->addFile( $file_path, $this->dtwap_normalize_zip_path( $theme_slug . '/' . $relative_path ) );
+			        }
+			    }		
 		    $zip->close();		
 		    // Download Zip
 		    $zip_file = $folder_path.'.zip';
@@ -70,7 +70,11 @@ class Base {
                 unlink( $zip_file );
                 \DPWAP\Main::dpwap_record_free_download();
                 exit;
-            }
-        }	
+	        }	
+	    }
     }
-}
+
+    private function dtwap_normalize_zip_path( $path ) {
+        return trim( str_replace( '\\', '/', $path ), '/' );
+    }
+	}
